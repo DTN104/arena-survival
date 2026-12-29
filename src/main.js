@@ -278,6 +278,9 @@ let trauma = 0, stopUntil = 0, hurtA = 0, shakeT = 0, intensity = 0;
 const cam = { x: 0, z: 0 };
 
 function newRun(mode) {
+  // Coins and shop upgrades last for one run only.
+  save.coins = 0;
+  save.shop = {};
   const maxHp = 100 + 15 * sh('hp');
   S = {
     mode, t: 0, kills: 0, coins: 0, lvl: 1, xp: 0, xpNext: 4, pendingLv: 0,
@@ -293,7 +296,7 @@ function newRun(mode) {
 const lv = (id) => S.up[id] || 0;
 // Difficulty clock: follows the stage, and stops rising while a boss fight drags on.
 const diffT = () => S.stage * STAGE_T + Math.min(S.st, STAGE_T);
-// Coins move to the saved balance at every stage end, so they can be spent in the shop that follows.
+// Coins move to the spendable balance at every stage end, so they can be spent in the shop that follows.
 function bank() { save.coins += S.coins - S.banked; S.banked = S.coins; }
 const dmgMul = () => (1 + 0.12 * lv('power')) * (1 + 0.08 * sh('dmg'));
 const cdMul = () => Math.pow(0.92, lv('haste'));
@@ -873,7 +876,6 @@ function show(id) {
 }
 
 function renderShop() {
-  $('#balance').textContent = save.coins;
   $('#best').textContent = save.bestStage ? stageName(save.bestStage - 1) : '—';
   $('#best').parentElement.title = `Màn xa nhất · ${save.bestKills} hạ gục`;
   $('#shop').innerHTML = `<header>${icon('coin')} ${save.coins} xu</header>` +
