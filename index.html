@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Arena Survivor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171a4a'/%3E%3Cpath d='M16 4l8 10-8 14-8-14z' fill='%2359e0ff'/%3E%3Cpath d='M16 4l8 10h-8z' fill='%23b9f4ff'/%3E%3C/svg%3E">
 <link rel="preload" as="image" href="./assets/arena.webp">
 <link rel="stylesheet" href="./src/ui.css">
 </head>
@@ -43,23 +44,25 @@
       <div id="stats"></div>
     </div>
     <button class="big" id="start" disabled><span data-icon="play"></span><span>Chơi</span></button>
-    <button class="big secondary" id="upgrades"><span data-icon="up"></span>Nâng cấp</button>
   </section>
-  <footer><span><kbd>WASD</kbd> Di chuyển</span><span><kbd>Esc</kbd> Tạm dừng</span><span><kbd>1 2 3</kbd> Nâng cấp</span></footer>
+  <footer><span><kbd>WASD</kbd> Di chuyển</span><span><kbd>Esc</kbd> Tạm dừng</span><span><kbd>1 2 3</kbd> Chọn kỹ năng</span></footer>
 </main>
 
-<dialog id="shopPanel">
-  <button class="square close" aria-label="Đóng" data-icon="close"></button>
-  <h2>Nâng cấp vĩnh viễn</h2>
-  <div id="shop"></div>
-</dialog>
+<div class="overlay" id="stageClear">
+  <div class="clear">
+    <div class="sub" id="clearSub"></div>
+    <h2 id="clearTitle"></h2>
+    <div id="shop"></div>
+    <button class="big" id="next"><span data-icon="play"></span><span></span></button>
+  </div>
+</div>
 
 <dialog id="guide">
   <button class="square close" aria-label="Đóng" data-icon="close"></button>
   <h2>Cách chơi</h2>
-  <p>Sống sót càng lâu càng tốt. Súng tự bắn vào quái gần nhất.</p>
+  <p>Mỗi màn dài 30 giây, màn thứ 5 là trùm. Sống sót qua màn để đi tiếp. Súng tự bắn vào quái gần nhất.</p>
   <p>Dùng WASD, phím mũi tên hoặc kéo trên màn hình để di chuyển. Nhấn Esc để tạm dừng.</p>
-  <p>Nhặt tinh thể để lên cấp. Chạm vào thẻ hoặc nhấn 1, 2, 3 để chọn kỹ năng. Dùng xu kiếm được sau mỗi lượt để nâng cấp vĩnh viễn.</p>
+  <p>Nhặt tinh thể để lên cấp. Chạm vào thẻ hoặc nhấn 1, 2, 3 để chọn kỹ năng. Qua mỗi màn bạn được thưởng xu và mở cửa hàng nâng cấp vĩnh viễn.</p>
 </dialog>
 
 <div class="overlay" id="levelup">

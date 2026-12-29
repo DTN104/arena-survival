@@ -57,12 +57,12 @@ h2 { font-size: clamp(22px, 3vw, 32px); font-weight: 950; margin: 0 0 16px; line
 #stats { display: flex; justify-content: space-evenly; padding: 15px 0; border-radius: 16px; background: #10143fdd; margin: 20px auto 6px; }
 #stats b { display: block; font-size: 1.45em; }
 small, .ds, #guide p { color: #c6cfed; }
-dialog, .card {
+dialog, .card, .clear {
   color: white; background: linear-gradient(160deg, #2d3577, #131442 74%);
   border: 2px solid #667bc8; border-radius: 24px; box-shadow: 0 6px 0 4px #090931, inset 0 2px #99a9f552;
 }
 dialog { width: min(416px, 94vw); padding: 26px; }
-dialog::backdrop, #levelup { background: #060523bd; backdrop-filter: blur(6px); }
+dialog::backdrop, #levelup, #stageClear { background: #060523bd; backdrop-filter: blur(6px); }
 dialog .close { position: absolute; right: 14px; top: 16px; width: 38px; height: 38px; }
 dialog h2 { margin-right: 36px; }
 #pause label { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
@@ -71,7 +71,10 @@ input[type=checkbox] { width: 20px; height: 20px; }
 #resume { width: 100%; margin: 20px auto 0; font-size: 22px; height: 60px; }
 #quit { display: block; margin: 24px auto 0; color: #ffc2cb; }
 #pause.options #resume, #pause.options #quit { display: none; }
-#shopPanel { width: min(495px,94vw); }
+.clear { margin: auto; width: min(495px,94vw); padding: 22px 26px; text-align: center; }
+.clear h2 { margin-bottom: 10px; }
+.item { text-align: left; }
+#next { width: 100%; height: 58px; font-size: 21px; margin-top: 6px; }
 #shop header, .item, .item button { display: flex; align-items: center; gap: 12px; }
 #shop header { justify-content: flex-end; margin-bottom: 8px; color: #ffdc52; }
 .item { border-top: 1px solid #96affb38; padding: 14px 0; }

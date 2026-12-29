@@ -11,7 +11,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------- Save ----------
 const SAVE_KEY = 'arena-survivor-v1';
-const save = { coins: 0, best: 0, bestKills: 0, shop: {}, vol: 0.7, shake: 1, noflash: false };
+const save = { coins: 0, best: 0, bestStage: 0, bestKills: 0, shop: {}, vol: 0.7, shake: 1, noflash: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* fresh save */ }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
 const sh = (id) => save.shop[id] || 0;
@@ -24,6 +24,12 @@ const SHOP = [
   { id: 'xp', name: 'Học hỏi', desc: '+6% kinh nghiệm' },
 ];
 const SHOP_MAX = 5;
+
+// A world is five stages: four timed ones, then a boss. bestStage counts stages reached, so 0 means never played.
+const STAGE_T = 30;
+const stageName = (n) => `${Math.floor(n / 5) + 1}-${n % 5 + 1}`;
+const isBossStage = (n) => n % 5 === 4;
+const stageBonus = (n) => 10 + 2 * n;
 const shopCost = (l) => 20 + 20 * l;
 
 const UPG = [
@@ -230,11 +236,16 @@ function newRun(mode) {
     up: { blaster: 1 },
     p: { x: 0, z: 0, hp: maxHp, maxHp, face: 0, ifr: 0, walk: 0, squash: 0, moving: false },
     enemies: [], bullets: [], eb: [], picks: [], parts: [], rings: [], zaps: [],
-    spawnT: 0.5, cd: { blaster: 0.4, nova: 2, chain: 1 }, orbitA: 0, bossN: 0, nextBoss: 150,
+    spawnT: 0.5, cd: { blaster: 0.4, nova: 2, chain: 1 }, orbitA: 0, bossN: 0,
+    stage: 0, st: 0, clearing: false, clearT: 0, bossUp: false, banked: 0, prevBest: save.bestStage,
   };
   cam.x = cam.z = 0;
 }
 const lv = (id) => S.up[id] || 0;
+// Difficulty clock: follows the stage, and stops rising while a boss fight drags on.
+const diffT = () => S.stage * STAGE_T + Math.min(S.st, STAGE_T);
+// Coins move to the saved balance at every stage end, so they can be spent in the shop that follows.
+function bank() { save.coins += S.coins - S.banked; S.banked = S.coins; }
 const dmgMul = () => (1 + 0.12 * lv('power')) * (1 + 0.08 * sh('dmg'));
 const cdMul = () => Math.pow(0.92, lv('haste'));
 const pSpeed = () => 6 * (1 + 0.08 * lv('speed')) * (1 + 0.04 * sh('spd'));
@@ -289,12 +300,12 @@ function spawnPos() {
 }
 function spawn(type, x, z) {
   const d = ET[type];
-  const hp = d.hp * (1 + (S.t / 60) * 0.3) * (type === 'boss' ? S.bossN : 1);
+  const hp = d.hp * (1 + (diffT() / 60) * 0.3) * (type === 'boss' ? S.bossN : 1);
   S.enemies.push({ type, x, z, hp, max: hp, flash: 0, kx: 0, kz: 0, t: rand(10), atk: rand(1.5, 3), sum: 5, orb: 0, scale: 0.1, face: 0 });
 }
 function pickType() {
-  const m = S.t / 60;
-  const w = [['slime', 6], ['bat', S.t > 30 ? 3 : 0], ['spit', S.t > 75 ? 1.5 : 0], ['golem', S.t > 120 ? 0.7 + m * 0.12 : 0]];
+  const t = diffT(), m = t / 60;
+  const w = [['slime', 6], ['bat', t > 30 ? 3 : 0], ['spit', t > 75 ? 1.5 : 0], ['golem', t > 120 ? 0.7 + m * 0.12 : 0]];
   let r = rand(w.reduce((a, b) => a + b[1], 0));
   for (const [t, v] of w) { if ((r -= v) < 0) return t; }
   return 'slime';
@@ -396,20 +407,28 @@ function update(dt) {
   let df = ((wantFace - p.face + Math.PI) % TAU + TAU) % TAU - Math.PI;
   p.face += df * Math.min(1, dt * 14);
 
-  // Spawning
-  S.spawnT -= dt;
-  const mins = S.t / 60;
-  if (S.spawnT <= 0 && S.enemies.length < 220) {
-    S.spawnT = Math.max(0.14, 0.62 - mins * 0.07);
-    for (let i = 0, n = 1 + Math.floor(mins * 0.45); i < n; i++) spawn(pickType(), ...spawnPos());
-  }
-  if (S.t >= S.nextBoss) {
-    S.nextBoss += 150;
-    S.bossN++;
-    spawn('boss', ...spawnPos());
-    banner('⚠ TRÙM XUẤT HIỆN');
-    audio.play('boss');
-    addTrauma(0.5);
+  // Stage flow and spawning
+  S.st += dt;
+  if (S.clearing) {
+    // Wait for the loot to fly in and for any level-up it triggers before opening the shop.
+    if ((S.clearT -= dt) <= 0 && !S.pendingLv) { openStageClear(); return; }
+  } else {
+    S.spawnT -= dt;
+    const mins = diffT() / 60, bossStage = isBossStage(S.stage);
+    // A boss brings only a small escort: a full horde soaks up the shots and turns the fight into an endless farm.
+    if (S.spawnT <= 0 && S.enemies.length < (bossStage ? 10 + 4 * Math.floor(S.stage / 5) : 220)) {
+      S.spawnT = Math.max(0.14, 0.62 - mins * 0.07);
+      for (let i = 0, n = 1 + Math.floor(mins * 0.45); i < n; i++) spawn(pickType(), ...spawnPos());
+    }
+    if (bossStage && !S.bossUp && S.st >= 1.5) {
+      S.bossUp = true;
+      S.bossN++;
+      spawn('boss', ...spawnPos());
+      banner('⚠ TRÙM XUẤT HIỆN');
+      audio.play('boss');
+      addTrauma(0.5);
+    }
+    if (bossStage ? S.bossUp && !S.enemies.some((e) => e.type === 'boss') : S.st >= STAGE_T) endStage();
   }
 
   // Weapons
@@ -498,7 +517,7 @@ function update(dt) {
   }
 
   // Enemies
-  const speedUp = 1 + Math.min(0.5, S.t / 600);
+  const speedUp = 1 + Math.min(0.5, diffT() / 600);
   for (const e of S.enemies) {
     const d = ET[e.type];
     const dx = p.x - e.x, dz = p.z - e.z, dist = Math.hypot(dx, dz) || 1;
@@ -566,7 +585,7 @@ function update(dt) {
     const dx = p.x - k.x, dz = p.z - k.z, d2 = dx * dx + dz * dz;
     if (d2 < mr2) k.pull = true;
     if (k.pull) {
-      const d = Math.sqrt(d2) || 1, v = Math.min(d, (pSpeed() + 9) * dt);
+      const d = Math.sqrt(d2) || 1, v = Math.min(d, (k.fast ? 60 : pSpeed() + 9) * dt);
       k.x += (dx / d) * v; k.z += (dz / d) * v;
     }
     if (d2 > 0.6) continue;
@@ -737,9 +756,9 @@ function updateHud() {
   setTxt('#hpTxt', `${Math.ceil(p.hp)} / ${p.maxHp}`);
   setBar('#xp', S.xp / S.xpNext);
   setTxt('#lvl', `Cấp ${S.lvl}`);
-  setTxt('#timer', fmt(S.t));
+  setTxt('#timer', `${stageName(S.stage)} · ${isBossStage(S.stage) ? 'TRÙM' : fmt(Math.ceil(Math.max(0, STAGE_T - S.st)))}`);
   setTxt('#kills', S.kills);
-  setTxt('#coins', S.coins);
+  setTxt('#coins', save.coins + S.coins - S.banked);
   const boss = S.enemies.find((e) => e.type === 'boss');
   $('#bossWrap').classList.toggle('on', !!boss);
   if (boss) setBar('#boss', boss.hp / boss.max);
@@ -748,14 +767,14 @@ function renderIcons() {
   $('#icons').innerHTML = UPG.filter((u) => lv(u.id)).map((u) => `<b title="${u.name}">${icon(u.id)}${lv(u.id)}</b>`).join('');
 }
 function show(id) {
-  for (const o of ['menu', 'levelup']) $('#' + o).classList.toggle('on', o === id);
+  for (const o of ['menu', 'levelup', 'stageClear']) $('#' + o).classList.toggle('on', o === id);
   $('#hud').classList.toggle('on', S.mode !== 'title' && S.mode !== 'over');
 }
 
 function renderShop() {
   $('#balance').textContent = save.coins;
-  $('#best').textContent = fmt(save.best);
-  $('#best').parentElement.title = `Kỷ lục · ${save.bestKills} hạ gục`;
+  $('#best').textContent = save.bestStage ? stageName(save.bestStage - 1) : '—';
+  $('#best').parentElement.title = `Màn xa nhất · ${save.bestKills} hạ gục`;
   $('#shop').innerHTML = `<header>${icon('coin')} ${save.coins} xu</header>` +
     SHOP.map((it) => {
       const l = sh(it.id), max = l >= SHOP_MAX, cost = shopCost(l);
@@ -769,12 +788,14 @@ $('#shop').addEventListener('click', (ev) => {
   const id = ev.target.closest('[data-buy]')?.dataset.buy;
   if (!id) return;
   const cost = shopCost(sh(id));
-  if (sh(id) >= SHOP_MAX || save.coins < cost) return;
+  if (S.mode !== 'shop' || sh(id) >= SHOP_MAX || save.coins < cost) return;
   save.coins -= cost;
   save.shop[id] = sh(id) + 1;
+  // Max health is fixed when a run starts, so a mid-run purchase has to be applied by hand.
+  if (id === 'hp') { S.p.maxHp += 15; S.p.hp += 15; }
   persist();
-  audio.init();
   audio.play('coin');
+  updateHud();
   renderShop();
 });
 
@@ -787,16 +808,59 @@ function start() {
   bannerT = 0;
   $('#banner').classList.remove('on');
   trauma = 0; hurtA = 0; stopUntil = 0;
+  save.bestStage = Math.max(save.bestStage, 1);
+  persist();
   updateHud();
   renderIcons();
   show(null);
+  banner(`MÀN ${stageName(0)}`);
 }
 
-function gameOver() {
+function endStage() {
+  S.clearing = true;
+  S.clearT = 1.5;
+  for (const e of S.enemies) burst(e.x, 0.6 + (ET[e.type].y || 0), e.z, ET[e.type].color, 5);
+  S.enemies.length = 0;
+  S.eb.length = 0;
+  for (const k of S.picks) k.pull = k.fast = true;
+  S.p.ifr = Math.max(S.p.ifr, 2);
+  if (!isBossStage(S.stage)) banner(`QUA MÀN ${stageName(S.stage)}`);
+}
+function openStageClear() {
+  const p = S.p, bonus = stageBonus(S.stage), heal = Math.min(p.maxHp - p.hp, Math.round(p.maxHp * 0.15));
+  S.coins += bonus;
+  bank();
+  p.hp += heal;
+  persist();
+  S.mode = 'shop';
+  audio.play('level');
+  $('#clearSub').textContent = `Thưởng +${bonus} xu${heal > 0 ? ` · hồi ${Math.round(heal)} máu` : ''}`;
+  $('#clearTitle').textContent = `Qua màn ${stageName(S.stage)}`;
+  const next = S.stage + 1;
+  $('#next').lastElementChild.textContent = `Màn ${stageName(next)}${isBossStage(next) ? ' · Trùm' : ''}`;
+  renderShop();
+  updateHud();
+  show('stageClear');
+  $('#next').focus();
+}
+function nextStage() {
+  if (S.mode !== 'shop') return;
+  S.stage++;
+  S.st = 0; S.clearing = false; S.bossUp = false; S.spawnT = 0.8;
+  S.p.ifr = Math.max(S.p.ifr, 1);
+  save.bestStage = Math.max(save.bestStage, S.stage + 1);
+  persist();
+  S.mode = 'play';
+  updateHud();
+  show(null);
+  banner(`MÀN ${stageName(S.stage)}`);
+}
+
+function gameOver(quit = false) {
   if (S.mode === 'over') return;
   S.mode = 'over';
-  const record = S.t > save.best;
-  save.coins += S.coins;
+  const record = S.stage > 0 && S.stage + 1 > S.prevBest;
+  bank();
   save.best = Math.max(save.best, S.t);
   save.bestKills = Math.max(save.bestKills, S.kills);
   persist();
@@ -804,9 +868,10 @@ function gameOver() {
   audio.play('over');
   $('#menu h1').style.display = 'none';
   $('#results').hidden = false;
-  $('#stats').innerHTML = `<div><b>${fmt(S.t)}</b><small>Thời gian</small></div><div><b>${S.kills}</b><small>Hạ gục</small></div>
+  $('#results h2').textContent = quit ? 'Đã bỏ lượt' : 'Bạn đã gục ngã';
+  $('#stats').innerHTML = `<div><b>${stageName(S.stage)}</b><small>Màn</small></div><div><b>${S.kills}</b><small>Hạ gục</small></div>
     <div><b>${S.lvl}</b><small>Cấp</small></div><div><b>+${S.coins}</b><small>Xu</small></div>`;
-  $('#record').textContent = record ? '★ KỶ LỤC MỚI ★' : `Kỷ lục: ${fmt(save.best)}`;
+  $('#record').textContent = record ? '★ KỶ LỤC MỚI ★' : `Kỷ lục: màn ${stageName(save.bestStage - 1)}`;
   $('#start').lastElementChild.textContent = 'Chơi lại';
   renderShop();
   show('menu');
@@ -863,16 +928,19 @@ function setPause(on) {
   }
 }
 pause.addEventListener('close', () => { if (!pause.open) setPause(false); });
+// A closed dialog hands focus back to the button that opened it; on the menu, send it to Play so Enter starts a run.
+const focusStart = () => { if (S.mode === 'title' || S.mode === 'over') $('#start').focus(); };
+document.querySelectorAll('dialog').forEach((d) => d.addEventListener('close', focusStart));
 document.querySelectorAll('dialog .close').forEach(btn => {
-  btn.addEventListener('click', () => btn.closest('dialog').close());
+  btn.addEventListener('click', () => { btn.closest('dialog').close(); focusStart(); });
 });
-$('#upgrades').addEventListener('click', () => $('#shopPanel').showModal());
+$('#next').addEventListener('click', nextStage);
 $('#helpBtn').addEventListener('click', () => $('#guide').showModal());
 $('#options').addEventListener('click', () => openSettings(false));
 $('#start').addEventListener('click', start);
 $('#pauseBtn').addEventListener('click', () => setPause(true));
 $('#resume').addEventListener('click', () => setPause(false));
-$('#quit').addEventListener('click', () => { if (S.mode === 'pause') { pause.close(); audio.setPaused(false); gameOver(); } });
+$('#quit').addEventListener('click', () => { if (S.mode === 'pause') { pause.close(); audio.setPaused(false); gameOver(true); } });
 $('#vol').value = save.vol; $('#shake').value = save.shake; $('#noflash').checked = save.noflash;
 $('#vol').addEventListener('input', (e) => { save.vol = +e.target.value; audio.setVol(save.vol); persist(); });
 $('#shake').addEventListener('input', (e) => { save.shake = +e.target.value; persist(); });
@@ -893,6 +961,7 @@ window.addEventListener('keydown', (e) => {
     setPause(true);
   }
   else if (e.code === 'Enter' && (S.mode === 'title' || S.mode === 'over')) start();
+  else if (e.code === 'Enter' && S.mode === 'shop') nextStage();
   else if (S.mode === 'levelup' && /^(Digit|Numpad)[1-3]$/.test(e.code)) choose(+e.code.slice(-1) - 1);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
