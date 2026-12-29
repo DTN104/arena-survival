@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Arena Survivor</title>
+<link rel="preload" as="image" href="./assets/arena.webp">
+<link rel="stylesheet" href="./src/ui.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="tl">
+    <div class="health"><span data-icon="hp"></span><div class="bar" id="hp"><i></i></div><b id="hpTxt"></b></div>
+    <div id="icons"></div>
+  </div>
+  <div id="timer">0:00</div>
+  <div id="bossWrap"><span>TRÙM</span><div class="bar" id="boss"><i></i></div></div>
+  <div id="tr">
+    <div class="counter"><span data-icon="skull"></span><span id="kills">0</span></div>
+    <div class="counter"><span data-icon="coin"></span><span id="coins">0</span></div>
+    <button class="square" id="pauseBtn" data-icon="pause" aria-label="Tạm dừng"></button>
+  </div>
+  <div id="xpWrap"><b id="lvl">Cấp 1</b><div class="bar" id="xp"><i></i></div></div>
+</div>
+<div id="nums"></div>
+<div id="hurt"></div>
+<div id="banner"></div>
+<div id="stick"><i></i></div>
+
+<main class="overlay on" id="menu">
+  <header class="tools">
+    <div class="counter" title="Số xu"><span data-icon="coin"></span><span id="balance">0</span></div>
+    <div class="counter" title="Kỷ lục"><span data-icon="trophy"></span><span id="best">0:00</span></div>
+    <button id="helpBtn" class="square" aria-label="Cách chơi" data-icon="help"></button>
+    <button id="options" class="square" aria-label="Cài đặt" data-icon="gear"></button>
+  </header>
+  <section class="intro">
+    <h1><img src="./assets/title.svg" alt="Arena Survivor"></h1>
+    <div id="results" hidden>
+      <h2>Bạn đã gục ngã</h2>
+      <div id="record"></div>
+      <div id="stats"></div>
+    </div>
+    <button class="big" id="start" disabled><span data-icon="play"></span><span>Chơi</span></button>
+    <button class="big secondary" id="upgrades"><span data-icon="up"></span>Nâng cấp</button>
+  </section>
+  <footer><span><kbd>WASD</kbd> Di chuyển</span><span><kbd>Esc</kbd> Tạm dừng</span><span><kbd>1 2 3</kbd> Nâng cấp</span></footer>
+</main>
+
+<dialog id="shopPanel">
+  <button class="square close" aria-label="Đóng" data-icon="close"></button>
+  <h2>Nâng cấp vĩnh viễn</h2>
+  <div id="shop"></div>
+</dialog>
+
+<dialog id="guide">
+  <button class="square close" aria-label="Đóng" data-icon="close"></button>
+  <h2>Cách chơi</h2>
+  <p>Sống sót càng lâu càng tốt. Súng tự bắn vào quái gần nhất.</p>
+  <p>Dùng WASD, phím mũi tên hoặc kéo trên màn hình để di chuyển. Nhấn Esc để tạm dừng.</p>
+  <p>Nhặt tinh thể để lên cấp. Chạm vào thẻ hoặc nhấn 1, 2, 3 để chọn kỹ năng. Dùng xu kiếm được sau mỗi lượt để nâng cấp vĩnh viễn.</p>
+</dialog>
+
+<div class="overlay" id="levelup">
+  <div class="choices">
+    <div class="sub"></div>
+    <h2>Chọn một nâng cấp</h2>
+    <div id="cards"></div>
+  </div>
+</div>
+
+<dialog id="pause">
+  <button class="square close" aria-label="Đóng" data-icon="close"></button>
+  <h2>Tạm dừng</h2>
+  <label>Âm lượng <input type="range" id="vol" min="0" max="1" step="0.05"></label>
+  <label>Rung màn hình <input type="range" id="shake" min="0" max="1" step="0.1"></label>
+  <label>Giảm chớp sáng <input type="checkbox" id="noflash"></label>
+  <button class="big" id="resume">Tiếp tục</button>
+  <button id="quit">Bỏ lượt này</button>
+</dialog>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 570 256">
+  <defs>
+    <linearGradient id="ice" x2="0" y2="1">
+      <stop stop-color="white"/><stop offset=".48" stop-color="#f8ffff"/><stop offset=".49" stop-color="#c1eaff"/><stop offset="1" stop-color="#65dfff"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff693"/><stop offset=".49" stop-color="#ffdc38"/><stop offset=".5" stop-color="#ffbc1c"/><stop offset="1" stop-color="#ff7620"/>
+    </linearGradient>
+    <path id="a" fill-rule="evenodd" d="M0 88 17 0H55L72 88H47L45 72H27L25 88ZM30 53H42L36 18Z"/>
+    <path id="r" fill-rule="evenodd" d="M0 88V0H50L62 12V47L51 57 65 88H39L28 60H23V88ZM23 19V41H36L39 38V22L36 19Z"/>
+    <path id="v" d="M0 0H25L35 64 46 0H70L52 88H18Z"/>
+    <g id="arena">
+      <use href="#a"/>
+      <use href="#r" x="76"/>
+      <path d="M146 0H202V20H170V34H198V53H170V68H202V88H146Z"/>
+      <path d="M210 88V0H234L255 44V0H277V88H254L232 43V88Z"/>
+      <use href="#a" x="281"/>
+    </g>
+    <g id="survivor">
+      <path d="M61 0V20H24V33L51 37 61 47V77L50 88H0V68H37V55L11 51 0 41V11L11 0Z"/>
+      <path d="M69 0H93V65L96 68H109L112 65V0H135V76L123 88H81L69 76Z"/>
+      <use href="#r" x="143"/>
+      <use href="#v" x="206"/>
+      <path d="M281 0H305V88H281Z"/>
+      <use href="#v" x="310"/>
+      <path fill-rule="evenodd" d="M385 12 397 0H437L449 12V76L437 88H397L385 76ZM409 23V65L412 68H422L425 65V23L422 20H412Z"/>
+      <use href="#r" x="457"/>
+    </g>
+    <path id="spark" d="M0 -19 4 -4 16 0 4 4 0 19 -4 4 -16 0 -4 -4Z"/>
+  </defs>
+  <g transform="translate(39 37) rotate(-4 250 89) skewX(-9)" stroke-linejoin="round">
+    <path d="M8 108 65 124 76 39 150 50 440 40 452 96 506 100 498 182 360 189 249 207 132 191 7 193Z" fill="#100c38" stroke="#100c38" stroke-width="16"/>
+    <g transform="translate(67 0) scale(1.1 1)">
+      <use href="#arena" y="9" stroke="#0e0933" stroke-width="17"/>
+      <use href="#arena" stroke="#0e0933" stroke-width="16"/>
+      <use href="#arena" y="8" fill="#2b62d2" stroke="#2b62d2" stroke-width="4"/>
+      <use href="#arena" fill="url(#ice)" stroke="white" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(0 101) scale(1 1.09)">
+      <use href="#survivor" y="9" stroke="#0e0933" stroke-width="17"/>
+      <use href="#survivor" stroke="#0e0933" stroke-width="15"/>
+      <use href="#survivor" y="8" fill="#c63a24" stroke="#c63a24" stroke-width="4"/>
+      <use href="#survivor" fill="url(#gold)" stroke="#fff596" stroke-width="2.5"/>
+    </g>
+    <path fill="#55eaff" d="M-3 42 65 49 61 63ZM13 66 59 72 56 84ZM459 49 525 42 459 63ZM459 72 514 66 459 84Z"/>
+    <use href="#spark" x="464" y="8" fill="#fff"/>
+    <use href="#spark" x="49" y="21" fill="#ffdf48" transform="scale(.85)"/>
+    <use href="#spark" x="104" y="102" fill="white"/>
+  </g>
+</svg>
