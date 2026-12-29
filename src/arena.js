@@ -144,4 +144,120 @@ export function addSeals(scene, radius) {
     new THREE.MeshBasicMaterial({ color: '#60ebff', toneMapped: false }));
   rim.position.y = 0.03;
   scene.add(rim);
+  return { seals, rim };
+}
+
+// Shared vertices make the broken ice and basalt plates tile without seams.
+function plates(g, size, hot) {
+  const count = hot ? 10 : 7, step = size/count;
+  const points = Array.from({length:count*count}, () => [random()-.5,random()-.5,random(),random()]);
+  const cell = (x,y) => points[((y+count)%count)*count+(x+count)%count];
+  function point(x,y) {
+    const [u,v] = cell(x,y);
+    return [(x+.55*u)*step,(y+.55*v)*step];
+  }
+  g.fillStyle = hot ? '#451c2c' : '#285785';
+  g.fillRect(0,0,size,size);
+  for (let j=-1;j<=count;j++) for (let i=-1;i<=count;i++) {
+    const corners = [point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)];
+    const path = new Path2D();
+    for (const [x,y] of corners) path.lineTo(x,y);
+    path.closePath();
+    const v = Math.floor(cell(i,j)[2]*19);
+    g.fillStyle = hot ? `rgb(${74+v},${48+v},${55+v})` : `rgb(${58+v},${116+v},${158+v})`;
+    g.fill(path);
+    g.save();
+    g.clip(path);
+    g.lineWidth = hot ? 15 : 10;
+    g.strokeStyle = hot ? '#24162499' : '#81cfea55';
+    g.stroke(path);
+    g.lineWidth = hot ? 6 : 3;
+    g.strokeStyle = hot ? '#2e1b28' : '#c2efffaf';
+    g.stroke(path);
+    g.beginPath();
+    g.moveTo(...corners[0]);
+    g.lineTo(...corners[1]);
+    g.lineTo(...corners[3]);
+    g.fillStyle = hot ? '#ffaa8111' : '#b7faff21';
+    g.fill();
+    g.restore();
+    if (hot && cell(i,j)[3]<.32) {
+      g.save();
+      g.beginPath();
+      g.moveTo(...corners[0]);
+      g.lineTo(...corners[1]);
+      g.lineTo(...corners[2]);
+      g.shadowColor = '#ff3000';
+      g.shadowBlur = 24;
+      g.strokeStyle = '#fa4618';
+      g.lineWidth = 9;
+      g.stroke();
+      g.strokeStyle = '#ffaf45';
+      g.lineWidth = 3;
+      g.stroke();
+      g.restore();
+    }
+  }
+}
+
+function meadow(g,size) {
+  g.fillStyle = '#205c47';
+  g.fillRect(0,0,size,size);
+  for (let i=0;i<4900;i++) {
+    const x = random()*size, y = random()*size;
+    g.fillStyle = ['#83b74d22','#17594e33','#0e453332'][i%3];
+    g.beginPath();
+    g.ellipse(x,y,4+random()*41,5+random()*24,random()*3,0,Math.PI*2);
+    g.fill();
+  }
+  // Leave gaps between the stepping stones, so they read as scenery.
+  for (let i=0;i<15;i++) {
+    const y = i*size/15, x = size*.5 + Math.sin(i*2*Math.PI/15)*size*.15;
+    for (let j=-1;j<=1;j+=2) {
+      if (random()<.21) continue;
+      const stone = new Path2D();
+      stone.ellipse(x+j*size*.24+random()*55,y+35,18+random()*32,13+random()*10,random()-.5,0,Math.PI*2);
+      g.fillStyle = '#113f34aa';
+      g.fill(stone);
+      g.save();
+      g.translate(0,-5);
+      g.fillStyle = i%2 ? '#587866' : '#4f735b';
+      g.fill(stone);
+      g.restore();
+    }
+  }
+  for (let i=0;i<940;i++) {
+    const x = random()*size, y = random()*size;
+    g.strokeStyle = i%2 ? '#b4d45c42' : '#12392955';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(x-6,y-random()*7); g.lineTo(x,y); g.lineTo(x+4,y-4-random()*7);
+    g.stroke();
+  }
+  for (let i=0;i<64;i++) {
+    const x = random()*size, y = random()*size;
+    g.fillStyle = ['#ffd558b3','#ff99aeae','#ffffdd99'][i%3];
+    for (let n=0;n<5;n++) {
+      g.beginPath();
+      g.ellipse(x+random()*42,y+random()*27,3,1.8,random()*3,0,Math.PI*2);
+      g.fill();
+    }
+  }
+}
+
+export function terrain(id) {
+  if (id === 'crystal') return groundTexture();
+  const size = 1024;
+  const map = texture(size, g => {
+    if (id === 'grove') meadow(g,size);
+    else plates(g,size,id === 'lava');
+    for (let i=0;i<16000;i++) {
+      g.fillStyle = i%2 ? '#ffefdd18' : '#07152922';
+      g.fillRect(random()*size, random()*size, random()*5,random()*3);
+    }
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(5,5);
+  map.anisotropy = 4;
+  return map;
 }

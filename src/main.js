@@ -1,7 +1,10 @@
 import { icon } from './icons.js';
 import * as THREE from 'three';
 import { buildModels } from './models.js';
-import { groundTexture, addSeals, haloTexture, random } from './arena.js';
+import { buildElysia } from './elysia.js';
+import { setupRoster } from './roster.js';
+import { terrain, addSeals, haloTexture, random } from './arena.js';
+import { worldAt, bossTurn } from './worlds.js';
 import { AudioSys } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
@@ -11,7 +14,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------- Save ----------
 const SAVE_KEY = 'arena-survivor-v1';
-const save = { coins: 0, best: 0, bestStage: 0, bestKills: 0, shop: {}, vol: 0.7, shake: 1, noflash: false };
+const save = { coins: 0, best: 0, bestStage: 0, bestKills: 0, shop: {}, heroes: [], vol: 0.7, shake: 1, noflash: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* fresh save */ }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
 const sh = (id) => save.shop[id] || 0;
@@ -58,7 +61,7 @@ const ET = {
 for (const k in ET) ET[k].color = new THREE.Color(ET[k].col);
 
 // ---------- Renderer and scene ----------
-const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -94,11 +97,11 @@ const matAdd = new THREE.MeshBasicMaterial({
 
 const ground = new THREE.Mesh(
   new THREE.CircleGeometry(R + 16, 72).rotateX(-Math.PI / 2),
-  new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 0.95 }),
+  new THREE.MeshStandardMaterial({ roughness: 0.95 }),
 );
 ground.receiveShadow = true;
 scene.add(ground);
-addSeals(scene, R);
+const { seals, rim } = addSeals(scene, R);
 const wall = new THREE.Mesh(
   new THREE.CylinderGeometry(R, R, 3, 96, 1, true),
   new THREE.MeshBasicMaterial({
@@ -149,16 +152,20 @@ const shade = new THREE.MeshBasicMaterial({
   map: haloMap, color: 0x08052b, transparent: true, depthWrite: false, opacity: 0.85,
 });
 
-// Scenery, placed once.
-{
+// Reuse the scenery batches across stages. Only four ground maps can be cached.
+function setupScenery() {
+  const maps = new Map();
+  let chapter = -1;
   const pyl = new Inst(M.pylon, matLit, 32, true);
   for (let i = 0; i < 32; i++) {
     const a = (i / 32) * TAU;
     pyl.add(Math.sin(a) * (R + 0.9), 0, Math.cos(a) * (R + 0.9), a);
   }
   pyl.end();
+  const outside = [];
   for (const [geo, n] of [[M.rock, 26], [M.tree, 40], [M.crystal, 16]]) {
     const inst = new Inst(geo, matLit, n, true);
+    outside.push(inst.mesh);
     for (let i = 0; i < n; i++) {
       const a = rand(TAU), d = R + rand(3.5, 14);
       inst.add(Math.sin(a) * d, 0, Math.cos(a) * d, rand(TAU), rand(0.8, 1.6));
@@ -169,7 +176,6 @@ const shade = new THREE.MeshBasicMaterial({
   const pebbles = new Inst(M.pebble, matLit, 1400);
   const crystals = new Inst(M.crystal, matGem, 120);
   const pools = new Inst(M.halo, glow, 120);
-  const blue = new THREE.Color('#455aff');
   for (let i = 0; i < 340; i++) {
     const a = random()*TAU, d = 5.8 + Math.sqrt(random()) * (R-3);
     const x = Math.cos(a)*d, z = Math.sin(a)*d;
@@ -179,22 +185,50 @@ const shade = new THREE.MeshBasicMaterial({
     }
     if (i%3===0) {
       crystals.add(x,0,z,a,0.36+random()*0.27);
-      pools.add(x,0.025,z,0,3,1,2,blue);
+      pools.add(x,0.025,z,0,3,1,2);
     }
   }
   grass.end(); pebbles.end(); crystals.end(); pools.end();
+  pools.mesh.material = glow.clone();
+  grass.mesh.material = matLit.clone();
+  return (index) => {
+    const nextChapter = Math.floor(index / 5);
+    if (chapter === nextChapter) return;
+    chapter = nextChapter;
+    const world = worldAt(index);
+    if (!maps.has(world.id)) maps.set(world.id,terrain(world.id));
+    ground.material.map = maps.get(world.id);
+    ground.rotation.y = chapter*1.77;
+    seals.visible = world.id === 'crystal';
+    rim.material.color.set(world.rim);
+    wall.material.color.set(world.rim);
+    sun.color.set(world.light);
+    rimLight.color.set(world.rim);
+    scene.fog.color.set(world.sky);
+    scene.background.set(world.sky);
+    grass.mesh.visible = world.id !== 'lava';
+    grass.mesh.material.color.set(world.grass);
+    outside[1].geometry = world.id === 'lava' ? M.lava : M.tree;
+    outside[2].geometry = crystals.mesh.geometry = M[world.id];
+    pools.mesh.material.color.set(world.glow);
+    for (const mesh of [grass.mesh,pebbles.mesh,crystals.mesh,pools.mesh,...outside]) mesh.rotation.y = chapter*2.4;
+    I.boss.mesh.geometry = M.guardians[world.id];
+    for (const [role,geometry] of Object.entries(M.creatures[world.id])) I[role].mesh.geometry = geometry;
+  };
 }
+const setArena = setupScenery();
 
 const I = {
   glow: new Inst(M.halo, glow, 1300),
   shade: new Inst(M.halo, shade, 230),
   wingL: new Inst(M.wing, matLit, 240, true),
-  wingR: new Inst(M.wing.clone().rotateZ(Math.PI), matLit, 240, true),
+  wingR: new Inst(M.creatures.crystal.wingR, matLit, 240, true),
   slime: new Inst(M.slime, matLit, 240, true),
   bat: new Inst(M.bat, matLit, 240, true),
   spit: new Inst(M.spit, matLit, 140, true),
   golem: new Inst(M.golem, matLit, 140, true),
-  boss: new Inst(M.boss, matLit, 4, true),
+  boss: new Inst(M.guardians.grove, matLit, 4, true),
+  warning: new Inst(M.ring, matAdd, 6),
   gem: new Inst(M.gem, matGem, 520),
   coin: new Inst(M.coin, matGem, 160),
   heart: new Inst(M.heart, matGem, 20),
@@ -207,16 +241,30 @@ const I = {
 };
 
 const player = new THREE.Group();
+const pilot = new THREE.Group();
+const playerMat = matLit.clone();
+const fairy = buildElysia();
+const BLOOM = { name: 'Hoa chữa lành', threshold: 50, heal: 15, cooldown: 15 };
+const HEROES = [
+  { id: 'pilot', name: 'Nova', desc: 'Phi hành gia', unlock: null, model: pilot },
+  { id: 'fairy', name: 'Elysia', desc: 'Tiên pha lê', unlock: { stage: 14 }, model: fairy.root, animate: fairy.animate,
+    skill: { name: BLOOM.name, desc: `Tự hồi ${BLOOM.heal}% máu tối đa khi còn ${BLOOM.threshold}% máu trở xuống. Hồi chiêu ${BLOOM.cooldown} giây.` } },
+];
+for (const hero of HEROES) {
+  hero.model.name = hero.name;
+  player.add(hero.model);
+}
 const pBody = new THREE.Mesh(M.playerBody, matLit);
 const legL = new THREE.Mesh(M.playerLeg, matLit), legR = new THREE.Mesh(M.playerLeg, matLit);
 legL.position.set(0.2, 0.6, 0); legR.position.set(-0.2, 0.6, 0);
-for (const m of [pBody, legL, legR]) { m.castShadow = true; player.add(m); }
+for (const m of [pBody, legL, legR]) { m.castShadow = true; pilot.add(m); }
 scene.add(player);
 const marker = new THREE.Mesh(M.marker, new THREE.MeshBasicMaterial({ color: 0x71fcff, toneMapped: false }));
 marker.scale.setScalar(1.05);
 scene.add(marker);
-const playerMat = matLit.clone();
 pBody.material = playerMat;
+const roster = setupRoster(renderer, HEROES, save, persist, stage =>
+  `${isBossStage(stage) ? 'Hạ trùm' : 'Qua màn'} ${stageName(stage)} để mở`);
 
 // ---------- Audio and input ----------
 const audio = new AudioSys();
@@ -233,9 +281,10 @@ function newRun(mode) {
   const maxHp = 100 + 15 * sh('hp');
   S = {
     mode, t: 0, kills: 0, coins: 0, lvl: 1, xp: 0, xpNext: 4, pendingLv: 0,
-    up: { blaster: 1 },
+    up: { blaster: 1 }, lastShot: -1,
+    bloomAt: save.hero === 'fairy' ? -Infinity : null,
     p: { x: 0, z: 0, hp: maxHp, maxHp, face: 0, ifr: 0, walk: 0, squash: 0, moving: false },
-    enemies: [], bullets: [], eb: [], picks: [], parts: [], rings: [], zaps: [],
+    enemies: [], bullets: [], eb: [], picks: [], parts: [], rings: [], zaps: [], eruptions: [],
     spawnT: 0.5, cd: { blaster: 0.4, nova: 2, chain: 1 }, orbitA: 0, bossN: 0,
     stage: 0, st: 0, clearing: false, clearT: 0, bossUp: false, banked: 0, prevBest: save.bestStage,
   };
@@ -253,6 +302,9 @@ const magnetR = () => 3.3 * (1 + 0.35 * lv('magnet')) * (1 + 0.15 * sh('mag'));
 
 // ---------- Effects ----------
 const addTrauma = (v) => { trauma = Math.min(1, trauma + v); };
+// Shake from the player's own weapons. It can fire dozens of times a second, so it only tops up to a low ceiling
+// instead of stacking: otherwise ricochet and blast builds pin the camera at full shake.
+const weaponTrauma = (v, cap) => { trauma = Math.max(trauma, Math.min(cap, trauma + v)); };
 const hitStop = (sec) => { stopUntil = Math.max(stopUntil, performance.now() + sec * 1000); };
 
 function burst(x, y, z, color, n, speed = 5) {
@@ -269,9 +321,9 @@ const nums = Array.from({ length: 28 }, () => {
   return { el, life: 0, x: 0, y: 0, z: 0 };
 });
 let numI = 0;
-function pop(x, z, txt, color = '#fff', size = 16) {
+function pop(x, z, txt, color = '#fff', size = 16, { y = 1.7, life = .6 } = {}) {
   const n = nums[numI++ % nums.length];
-  Object.assign(n, { x: x + rand(-0.3, 0.3), z, y: 1.7, life: 0.6 });
+  Object.assign(n, { x: x + rand(-0.3, 0.3), z, y, life });
   n.el.textContent = txt;
   n.el.style.color = color;
   n.el.style.fontSize = size + 'px';
@@ -334,8 +386,9 @@ function damage(e, dmg, kx = 0, kz = 0) {
   S.kills++;
   audio.play('kill');
   burst(e.x, 0.6 + (d.y || 0), e.z, d.color, boss ? 60 : 7, boss ? 10 : 5);
-  addTrauma(boss ? 0.9 : 0.04);
+  if (boss) addTrauma(0.9); else weaponTrauma(0.04, 0.2);
   if (boss) {
+    S.eruptions.length = 0;
     hitStop(0.12);
     audio.play('bossDie');
     banner('HẠ TRÙM!');
@@ -364,7 +417,7 @@ function explode(x, z, rad, dmg) {
   ring(x, z, rad, new THREE.Color(2.2, 1.0, 0.25), 0.28);
   burst(x, 0.6, z, new THREE.Color(2, 1.1, 0.3), 6, 6);
   audio.play('boom');
-  addTrauma(0.08);
+  weaponTrauma(0.08, 0.28);
 }
 
 function hurtPlayer(dmg) {
@@ -382,6 +435,17 @@ function hurtPlayer(dmg) {
 }
 
 // ---------- Simulation ----------
+function tryBloom() {
+  const p = S.p;
+  if (S.bloomAt === null || S.t - S.bloomAt < BLOOM.cooldown || S.clearing || S.mode !== 'play') return;
+  if (p.hp <= 0 || p.hp * 100 > p.maxHp * BLOOM.threshold) return;
+  const amount = Math.round(p.maxHp * BLOOM.heal / 100);
+  p.hp = Math.min(p.maxHp, p.hp + amount);
+  S.bloomAt = S.t;
+  pop(p.x, p.z, `+${amount}`, '#94ffcf', 26, { y: 4.1, life: 1.35 });
+  audio.play('heal');
+}
+
 function update(dt) {
   const p = S.p;
   S.t += dt;
@@ -424,7 +488,7 @@ function update(dt) {
       S.bossUp = true;
       S.bossN++;
       spawn('boss', ...spawnPos());
-      banner('⚠ TRÙM XUẤT HIỆN');
+      $('#banner').classList.remove('on');
       audio.play('boss');
       addTrauma(0.5);
     }
@@ -442,6 +506,7 @@ function update(dt) {
         life: 1.1, dmg: 10 + 4 * (L - 1), bounce: lv('ricochet'), hit: [] });
     }
     S.cd.blaster = 0.48 * Math.pow(0.9, L - 1) * cdMul();
+    S.lastShot = S.t;
     audio.play('shoot');
   }
   if (lv('orbit')) {
@@ -471,7 +536,7 @@ function update(dt) {
       }
       ring(p.x, p.z, rad, new THREE.Color(0.4, 1.6, 2.4), 0.4);
       audio.play('nova');
-      addTrauma(0.14);
+      weaponTrauma(0.14, 0.35);
     }
   }
   if (lv('chain')) {
@@ -532,18 +597,15 @@ function update(dt) {
         e.atk = 2.6;
         S.eb.push({ x: e.x, z: e.z, vx: (dx / dist) * 7, vz: (dz / dist) * 7, life: 4, dmg: 9 });
       }
-    } else if (e.type === 'boss') {
-      e.atk -= dt; e.sum -= dt;
-      if (e.atk <= 0) {
-        e.atk = 2.6;
-        const n = 10 + 2 * S.bossN, off = rand(TAU);
-        for (let k = 0; k < n; k++) {
-          const a = off + (k / n) * TAU;
-          S.eb.push({ x: e.x, z: e.z, vx: Math.sin(a) * 6.5, vz: Math.cos(a) * 6.5, life: 5, dmg: 14 });
-        }
-        audio.play('boom');
+    } else if (e.type === 'boss' && e.hp > 0) {
+      bossTurn(S,e,dt,spawn,audio);
+      const id = worldAt(S.stage).id;
+      if (id === 'grove' && e.volley) sp = 0;
+      if (id === 'ice' && dist < 10) {
+        e.x += Math.cos(e.face)*sp*dt;
+        e.z -= Math.sin(e.face)*sp*dt;
+        sp *= .3;
       }
-      if (e.sum <= 0) { e.sum = 7; for (let k = 0; k < 4; k++) spawn('bat', e.x + rand(-2, 2), e.z + rand(-2, 2)); }
     }
     e.x += ((dx / dist) * sp + e.kx) * dt; e.z += ((dz / dist) * sp + e.kz) * dt;
     const damp = Math.exp(-8 * dt);
@@ -567,6 +629,15 @@ function update(dt) {
     }
   }
   if (S.enemies.some((e) => e.hp <= 0)) S.enemies = S.enemies.filter((e) => e.hp > 0);
+
+  for (let i = S.eruptions.length-1; i >= 0; i--) {
+    const zone = S.eruptions[i];
+    if ((zone.delay -= dt) > 0) continue;
+    S.eruptions.splice(i,1);
+    if (Math.hypot(zone.x-p.x,zone.z-p.z) <= zone.r) hurtPlayer(18);
+    burst(zone.x,.6,zone.z,EMBER,18,5);
+    ring(zone.x,zone.z,zone.r,EMBER,.3);
+  }
 
   // Enemy bullets
   for (let i = S.eb.length - 1; i >= 0; i--) {
@@ -604,6 +675,9 @@ function update(dt) {
     }
   }
 
+  // Let collected hearts heal first so they can save the skill for later.
+  tryBloom();
+
   // Short-lived effects
   for (let i = S.parts.length - 1; i >= 0; i--) {
     const q = S.parts[i];
@@ -623,10 +697,16 @@ const GEMS = [new THREE.Color(0.3, 1.5, 1.9), new THREE.Color(0.4, 1.8, 0.5), ne
 const C_BOLT = new THREE.Color(0.45, 2.8, 4), C_EBOLT = new THREE.Color(2.2, 0.35, 1.2);
 const C_BLADE = new THREE.Color(0.5, 1.9, 2.3), C_ZAP = new THREE.Color(1.4, 1.9, 2.6);
 const CYAN = new THREE.Color('#12cfff'), PINK = new THREE.Color('#ff1574'), GOLD = new THREE.Color('#ffaf15');
+const LILAC = new THREE.Color('#be77ff'), STAR = new THREE.Color(3,1.6,0.42);
+const EMBER = new THREE.Color(2.5,.29,.04);
 const _v = new THREE.Vector3();
 
 function draw(real) {
+  setArena(S.stage);
   const p = S.p;
+  const isFairy = fairy.root.visible;
+  if (isFairy) fairy.animate(S.t, p.moving, Math.max(0, 1 - (S.t-S.lastShot)*5) ** 2,
+    { bloomAge: S.t - S.bloomAt, noflash: save.noflash });
 
   player.position.set(p.x, p.moving ? Math.abs(Math.sin(p.walk)) * 0.08 : 0, p.z);
   player.rotation.y = p.face;
@@ -634,14 +714,23 @@ function draw(real) {
   player.scale.set(1.15 * (1 + sq), 1.15 * (1 - sq), 1.15 * (1 + sq));
   legL.rotation.x = p.moving ? Math.sin(p.walk) * 0.7 : 0;
   legR.rotation.x = p.moving ? -Math.sin(p.walk) * 0.7 : 0;
+  const tint = save.noflash ? 0.3 : 1;
+  fairy.material.uniforms.hurt.value = p.ifr > 0 ? tint : 0;
   playerMat.emissive.setHex(p.ifr > 0 ? 0x9f3042 : 0x000000);
-  playerMat.emissiveIntensity = save.noflash ? 0.3 : 1;
+  playerMat.emissiveIntensity = tint;
   marker.position.set(p.x,0.045,p.z);
-  marker.material.color.setHex(p.ifr > 0 ? 0xff597b : 0x71fcff);
+  marker.material.color.setHex(p.ifr > 0 ? 0xff597b : isFairy ? 0xfcb2ff : 0x71fcff);
 
   for (const k in I) I[k].begin();
+  for (const zone of S.eruptions) {
+    const {x,z,r,delay} = zone;
+    I.warning.add(x,.08,z,0,r,1,r,EMBER);
+    const inner = r*(1-delay/1.25);
+    I.warning.add(x,.09,z,0,inner,1,inner,STAR);
+    I.glow.add(x,.07,z,0,2*r,1,2*r,PINK);
+  }
   I.shade.add(p.x,0.025,p.z,0,2.2,1,1.8);
-  I.glow.add(p.x,0.035,p.z,0,3.3,1,3.3,_c.copy(CYAN).multiplyScalar(0.27));
+  I.glow.add(p.x,0.035,p.z,0,3.3,1,3.3,_c.copy(isFairy ? LILAC : CYAN).multiplyScalar(0.27));
   const flashCol = save.noflash ? WARM : HOT;
   for (const e of S.enemies) {
     const s = e.scale, col = e.flash > 0 ? flashCol : WHITE;
@@ -678,12 +767,14 @@ function draw(real) {
   }
   for (const b of S.bullets) {
     const a = Math.atan2(b.vx,b.vz);
-    I.bolt.add(b.x,0.9,b.z,a,1,1,1,C_BOLT);
-    I.glow.add(b.x-b.vx*0.017,0.88,b.z-b.vz*0.017,a,0.78,1,2.25,CYAN);
+    I.bolt.add(b.x,0.9,b.z,a,1,1,1,isFairy ? STAR : C_BOLT);
+    I.glow.add(b.x-b.vx*0.017,0.88,b.z-b.vz*0.017,a,0.78,1,2.25,isFairy ? LILAC : CYAN);
   }
   for (const b of S.eb) {
-    I.ebolt.add(b.x,0.8,b.z,b.life*5,1,1,1,C_EBOLT);
-    I.glow.add(b.x,0.79,b.z,0,1.8,1,1.8,PINK);
+    const thorn = b.kind === 'grove' || b.kind === 'ice';
+    const ember = b.kind === 'lava';
+    I.ebolt.add(b.x,.8,b.z,Math.atan2(b.vx,b.vz),thorn ? .8 : 1,1,thorn ? 1.8 : 1,ember ? STAR : C_EBOLT);
+    I.glow.add(b.x,.79,b.z,0,1.8,1,1.8,ember ? EMBER : PINK);
   }
   if (lv('orbit')) {
     const n = lv('orbit') + 1;
@@ -754,6 +845,11 @@ function updateHud() {
   const p = S.p;
   setBar('#hp', p.hp / p.maxHp);
   setTxt('#hpTxt', `${Math.ceil(p.hp)} / ${p.maxHp}`);
+  if (S.bloomAt !== null) {
+    const elapsed = S.t - S.bloomAt;
+    setBar('#bloomBar', elapsed / BLOOM.cooldown);
+    setTxt('#bloomTime', elapsed >= BLOOM.cooldown ? 'Sẵn sàng' : `${Math.ceil(BLOOM.cooldown - elapsed)}s`);
+  }
   setBar('#xp', S.xp / S.xpNext);
   setTxt('#lvl', `Cấp ${S.lvl}`);
   setTxt('#timer', `${stageName(S.stage)} · ${isBossStage(S.stage) ? 'TRÙM' : fmt(Math.ceil(Math.max(0, STAGE_T - S.st)))}`);
@@ -761,9 +857,14 @@ function updateHud() {
   setTxt('#coins', save.coins + S.coins - S.banked);
   const boss = S.enemies.find((e) => e.type === 'boss');
   $('#bossWrap').classList.toggle('on', !!boss);
-  if (boss) setBar('#boss', boss.hp / boss.max);
+  if (boss) {
+    setTxt('#bossWrap span', worldAt(S.stage).boss);
+    setBar('#boss', boss.hp / boss.max);
+  }
 }
 function renderIcons() {
+  $('#bloom').hidden = S.bloomAt === null;
+  setTxt('#bloomName', BLOOM.name);
   $('#icons').innerHTML = UPG.filter((u) => lv(u.id)).map((u) => `<b title="${u.name}">${icon(u.id)}${lv(u.id)}</b>`).join('');
 }
 function show(id) {
@@ -813,7 +914,7 @@ function start() {
   updateHud();
   renderIcons();
   show(null);
-  banner(`MÀN ${stageName(0)}`);
+  banner(`MÀN ${stageName(0)} · ${worldAt(0).name.toUpperCase()}`);
 }
 
 function endStage() {
@@ -822,6 +923,7 @@ function endStage() {
   for (const e of S.enemies) burst(e.x, 0.6 + (ET[e.type].y || 0), e.z, ET[e.type].color, 5);
   S.enemies.length = 0;
   S.eb.length = 0;
+  S.eruptions.length = 0;
   for (const k of S.picks) k.pull = k.fast = true;
   S.p.ifr = Math.max(S.p.ifr, 2);
   if (!isBossStage(S.stage)) banner(`QUA MÀN ${stageName(S.stage)}`);
@@ -831,13 +933,18 @@ function openStageClear() {
   S.coins += bonus;
   bank();
   p.hp += heal;
+  const unlocked = roster.unlockStage(S.stage);
   persist();
   S.mode = 'shop';
   audio.play('level');
   $('#clearSub').textContent = `Thưởng +${bonus} xu${heal > 0 ? ` · hồi ${Math.round(heal)} máu` : ''}`;
   $('#clearTitle').textContent = `Qua màn ${stageName(S.stage)}`;
+  const notice = $('#unlockNotice');
+  notice.hidden = !unlocked.length;
+  notice.textContent = unlocked.length ? `Mở khóa nhân vật mới: ${unlocked.join(', ')}` : '';
   const next = S.stage + 1;
-  $('#next').lastElementChild.textContent = `Màn ${stageName(next)}${isBossStage(next) ? ' · Trùm' : ''}`;
+  const hint = isBossStage(next) ? ' · Trùm' : next % 5 === 0 ? ' · ' + worldAt(next).name : '';
+  $('#next').lastElementChild.textContent = `Màn ${stageName(next)}${hint}`;
   renderShop();
   updateHud();
   show('stageClear');
@@ -853,12 +960,15 @@ function nextStage() {
   S.mode = 'play';
   updateHud();
   show(null);
-  banner(`MÀN ${stageName(S.stage)}`);
+  banner(`MÀN ${stageName(S.stage)}` + (S.stage % 5 === 0 ? ' · ' + worldAt(S.stage).name.toUpperCase() : ''));
 }
 
 function gameOver(quit = false) {
   if (S.mode === 'over') return;
   S.mode = 'over';
+  playerMat.emissive.setHex(0);
+  fairy.material.uniforms.hurt.value = 0;
+  legL.rotation.x = legR.rotation.x = 0;
   const record = S.stage > 0 && S.stage + 1 > S.prevBest;
   bank();
   save.best = Math.max(save.best, S.t);
@@ -996,7 +1106,7 @@ canvas.addEventListener('pointercancel', endStick);
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (!$('#roster').open) renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // ---------- Boot ----------
@@ -1010,11 +1120,11 @@ timer.connect(document);
 renderer.setAnimationLoop(() => {
   timer.update();
   const real = clamp(timer.getDelta(), 0, 0.05);
-  if (S.mode === 'title' || S.mode === 'over') return;
+  if (S.mode === 'title' || S.mode === 'over') return roster.drawPreview(real);
   const dt = performance.now() < stopUntil ? real * 0.05 : real;
   if (S.mode === 'play') { update(dt); updateHud(); }
-  draw(real);
+  if (S.mode !== 'over') draw(real);
 });
 
 // Read-only handle for automated playtests and console debugging.
-window.__game = { get S() { return S; }, save, renderer, scene, audio };
+window.__game = { get S() { return S; }, get trauma() { return trauma; }, save, renderer, scene, audio };

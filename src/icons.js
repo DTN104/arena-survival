@@ -1,5 +1,8 @@
 // Shared artwork for the HUD, shop and level-up choices.
 const paths = {
+  bloom: '<path fill="#dc57b1" stroke="#ffbde7" stroke-width="1.5" d="M12 22C6 19 2 17 2 7l6 3q0-5 4-9 4 4 4 9l6-3c0 10-4 12-10 15Z"/><path stroke="#fff" stroke-width="2.5" d="M12 10v7m-3.5-3.5h7"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
+  rotate: '<path d="M20 10a8 8 0 0 0-14-3L3 10m0-6v6h6m-5 4a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/>',
   coin: '<circle cx="12" cy="12" r="10" fill="#ffad10" stroke="#ffec7f"/><circle cx="12" cy="12" r="7" fill="#ed7a10" stroke="#ffc62f"/><path fill="#fff07e" stroke="none" d="m12 5 4 7-4 7-4-7z"/>',
   trophy: '<path fill="#ffad10" stroke="#ffe47c" d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v5m-5 1h10"/>',
   play: '<path fill="currentColor" d="M5 3v18l16-9z"/>',

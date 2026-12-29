@@ -6,6 +6,7 @@
 <title>Arena Survivor</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171a4a'/%3E%3Cpath d='M16 4l8 10-8 14-8-14z' fill='%2359e0ff'/%3E%3Cpath d='M16 4l8 10h-8z' fill='%23b9f4ff'/%3E%3C/svg%3E">
 <link rel="preload" as="image" href="./assets/arena.webp">
+<link rel="preload" as="image" href="./assets/elysia.webp">
 <link rel="stylesheet" href="./src/ui.css">
 </head>
 <body>
@@ -21,6 +22,10 @@
     <div class="counter"><span data-icon="skull"></span><span id="kills">0</span></div>
     <div class="counter"><span data-icon="coin"></span><span id="coins">0</span></div>
     <button class="square" id="pauseBtn" data-icon="pause" aria-label="Tạm dừng"></button>
+  </div>
+  <div id="bloom" hidden>
+    <span data-icon="bloom"></span><b id="bloomName"></b><b id="bloomTime"></b>
+    <div class="bar" id="bloomBar"><i></i></div>
   </div>
   <div id="xpWrap"><b id="lvl">Cấp 1</b><div class="bar" id="xp"><i></i></div></div>
 </div>
@@ -44,14 +49,32 @@
       <div id="stats"></div>
     </div>
     <button class="big" id="start" disabled><span data-icon="play"></span><span>Chơi</span></button>
+    <button class="big secondary" id="characters" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" fill="#ffdd56" aria-hidden="true"><path d="m12 1 3.4 7 7.6 1-5.5 5.4 1.3 7.6-6.8-3.6L5.2 22l1.3-7.6L1 9l7.6-1Z"/></svg>
+      <span id="heroName"></span><span aria-hidden="true">›</span>
+    </button>
   </section>
   <footer><span><kbd>WASD</kbd> Di chuyển</span><span><kbd>Esc</kbd> Tạm dừng</span><span><kbd>1 2 3</kbd> Chọn kỹ năng</span></footer>
 </main>
+
+<dialog id="roster" aria-labelledby="rosterTitle">
+  <button class="square close" aria-label="Đóng" data-icon="close"></button>
+  <h2 id="rosterTitle">Chọn nhân vật</h2>
+  <div id="preview"></div>
+  <div class="rotation">
+    <small>Kéo hoặc dùng phím ← →</small>
+    <button id="autoRotate" aria-pressed="false"><span data-icon="rotate"></span>Tự xoay</button>
+  </div>
+  <div id="heroes" role="group" aria-label="Nhân vật"></div>
+  <div id="heroSkill" hidden><b></b> <span></span></div>
+  <button class="big" id="selectHero">Chọn</button>
+</dialog>
 
 <div class="overlay" id="stageClear">
   <div class="clear">
     <div class="sub" id="clearSub"></div>
     <h2 id="clearTitle"></h2>
+    <div id="unlockNotice" role="status" hidden></div>
     <div id="shop"></div>
     <button class="big" id="next"><span data-icon="play"></span><span></span></button>
   </div>
@@ -60,7 +83,7 @@
 <dialog id="guide">
   <button class="square close" aria-label="Đóng" data-icon="close"></button>
   <h2>Cách chơi</h2>
-  <p>Mỗi màn dài 30 giây, màn thứ 5 là trùm. Sống sót qua màn để đi tiếp. Súng tự bắn vào quái gần nhất.</p>
+  <p>Mỗi chương có một bản đồ và 5 màn. Sống sót 30 giây mỗi màn từ 1 đến 4, rồi hạ trùm ở màn 5 để sang chương mới. Nhân vật tự bắn vào quái gần nhất.</p>
   <p>Dùng WASD, phím mũi tên hoặc kéo trên màn hình để di chuyển. Nhấn Esc để tạm dừng.</p>
   <p>Nhặt tinh thể để lên cấp. Chạm vào thẻ hoặc nhấn 1, 2, 3 để chọn kỹ năng. Qua mỗi màn bạn được thưởng xu và mở cửa hàng nâng cấp vĩnh viễn.</p>
 </dialog>
