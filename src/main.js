@@ -298,7 +298,7 @@ const lv = (id) => S.up[id] || 0;
 const diffT = () => S.stage * STAGE_T + Math.min(S.st, STAGE_T);
 // Tuning knobs, all in stages. Upgrades multiply each other, so monster health has to grow faster than a straight line
 // or a finished build stops being threatened; hits grow too, so that standing in the crowd is never the safe choice.
-const DIFF = { hp: 0.2, grow: 1.14, bossHp: 0.15, dmg: 0.08, ifr: 0.45, spawn0: 0.5, spawnStep: 0.035, spawnMin: 0.12, pack: 0.25 };
+const DIFF = { hp: 0.2, grow: 1.14, bossHp: 0.15, bossGrow: 1.06, bossDmg: 0.35, escort: 12, dmg: 0.08, ifr: 0.45, spawn0: 0.5, spawnStep: 0.035, spawnMin: 0.12, pack: 0.25 };
 const stageF = () => diffT() / STAGE_T;
 // Coins move to the spendable balance at every stage end, so they can be spent in the shop that follows.
 function bank() { save.coins += S.coins - S.banked; S.banked = S.coins; }
@@ -360,7 +360,7 @@ function spawnPos() {
 function spawn(type, x, z) {
   const d = ET[type];
   const s = stageF();
-  const hp = d.hp * (type === 'boss' ? (1 + DIFF.bossHp * s) * S.bossN : (1 + DIFF.hp * s) * DIFF.grow ** s);
+  const hp = d.hp * (type === 'boss' ? (1 + DIFF.bossHp * s) * DIFF.bossGrow ** Math.max(0, s - 4) * S.bossN : (1 + DIFF.hp * s) * DIFF.grow ** s);
   S.enemies.push({ type, x, z, hp, max: hp, flash: 0, kx: 0, kz: 0, t: rand(10), atk: rand(1.5, 3), sum: 5, orb: 0, scale: 0.1, face: 0 });
 }
 function pickType() {
@@ -428,10 +428,11 @@ function explode(x, z, rad, dmg) {
   weaponTrauma(0.08, 0.28);
 }
 
-function hurtPlayer(dmg) {
+// Boss hits scale per boss, not per stage: the first boss meets a level-10 player and must stay beatable.
+function hurtPlayer(dmg, boss = false) {
   const p = S.p;
   if (p.ifr > 0 || S.mode !== 'play') return;
-  p.hp -= Math.round(dmg * (1 + DIFF.dmg * S.stage));
+  p.hp -= Math.round(dmg * (boss ? 1 + DIFF.bossDmg * (S.bossN - 1) : 1 + DIFF.dmg * S.stage));
   p.ifr = DIFF.ifr;
   p.squash = 1;
   hurtA = 1;
@@ -488,7 +489,7 @@ function update(dt) {
     S.spawnT -= dt;
     const bossStage = isBossStage(S.stage);
     // A boss brings only a small escort: a full horde soaks up the shots and turns the fight into an endless farm.
-    if (S.spawnT <= 0 && S.enemies.length < (bossStage ? 10 + 4 * Math.floor(S.stage / 5) : 220)) {
+    if (S.spawnT <= 0 && S.enemies.length < (bossStage ? 10 + DIFF.escort * Math.floor(S.stage / 5) : 220)) {
       const s = stageF();
       S.spawnT = Math.max(DIFF.spawnMin, DIFF.spawn0 - s * DIFF.spawnStep);
       // The fraction is a chance of one more, so the pack grows smoothly instead of jumping at certain stages.
@@ -622,7 +623,7 @@ function update(dt) {
     e.kx *= damp; e.kz *= damp;
     const el = Math.hypot(e.x, e.z);
     if (el > R - 0.5) { e.x *= (R - 0.5) / el; e.z *= (R - 0.5) / el; }
-    if (dist < d.r + 0.5) hurtPlayer(d.dmg);
+    if (dist < d.r + 0.5) hurtPlayer(d.dmg, e.type === 'boss');
   }
   // Keep the crowd from stacking into one point.
   const E = S.enemies;
@@ -644,7 +645,7 @@ function update(dt) {
     const zone = S.eruptions[i];
     if ((zone.delay -= dt) > 0) continue;
     S.eruptions.splice(i,1);
-    if (Math.hypot(zone.x-p.x,zone.z-p.z) <= zone.r) hurtPlayer(18);
+    if (Math.hypot(zone.x-p.x,zone.z-p.z) <= zone.r) hurtPlayer(18, true);
     burst(zone.x,.6,zone.z,EMBER,18,5);
     ring(zone.x,zone.z,zone.r,EMBER,.3);
   }
@@ -654,7 +655,7 @@ function update(dt) {
     const b = S.eb[i];
     b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
     const hit = (b.x - p.x) ** 2 + (b.z - p.z) ** 2 < 0.45;
-    if (hit) hurtPlayer(b.dmg);
+    if (hit) hurtPlayer(b.dmg, !!b.kind);
     if (hit || b.life <= 0 || Math.hypot(b.x, b.z) > R) S.eb.splice(i, 1);
   }
 

@@ -47,7 +47,7 @@ export function bossTurn(s, e, dt, spawn, audio) {
     }
     case 'lava': {
       // Mark the ground first. Moving away always dodges the eruption.
-      e.atk = 3.2;
+      e.atk = 2.5;
       const a = e.face + Math.PI/2;
       for (const offset of [-5,0,5]) {
         const x = s.p.x + Math.sin(a)*offset, z = s.p.z + Math.cos(a)*offset;
@@ -68,4 +68,6 @@ export function bossTurn(s, e, dt, spawn, audio) {
       break;
   }
   if (cycle && !e.volley) shot(e.face, 9);
+  // Each later guardian attacks a little faster.
+  e.atk /= 1 + .15 * (s.bossN - 1);
 }
