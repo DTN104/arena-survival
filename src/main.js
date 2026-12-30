@@ -55,8 +55,8 @@ const ET = {
   slime: { hp: 14, spd: 2.3, dmg: 8, r: 0.6, xp: 1, coin: 0.1, col: '#55cf5a' },
   bat: { hp: 8, spd: 4.6, dmg: 6, r: 0.45, xp: 1, coin: 0.1, col: '#7c4ddb', y: 1.1 },
   spit: { hp: 28, spd: 1.9, dmg: 8, r: 0.6, xp: 3, coin: 0.25, col: '#e2473c' },
-  golem: { hp: 95, spd: 1.5, dmg: 18, r: 1.0, xp: 6, coin: 0.6, col: '#8a7663' },
-  boss: { hp: 1400, spd: 2.5, dmg: 28, r: 2.1, xp: 50, coin: 1, col: '#c9202e' },
+  golem: { hp: 95, spd: 1.5, dmg: 18, r: 1.0, xp: 6, coin: 0.6, col: '#8a7663', kb: 0.3 },
+  boss: { hp: 1400, spd: 2.5, dmg: 28, r: 2.1, xp: 50, coin: 1, col: '#c9202e', kb: 0.1 },
 };
 for (const k in ET) ET[k].color = new THREE.Color(ET[k].col);
 
@@ -296,6 +296,10 @@ function newRun(mode) {
 const lv = (id) => S.up[id] || 0;
 // Difficulty clock: follows the stage, and stops rising while a boss fight drags on.
 const diffT = () => S.stage * STAGE_T + Math.min(S.st, STAGE_T);
+// Tuning knobs, all in stages. Upgrades multiply each other, so monster health has to grow faster than a straight line
+// or a finished build stops being threatened; hits grow too, so that standing in the crowd is never the safe choice.
+const DIFF = { hp: 0.2, grow: 1.14, bossHp: 0.15, dmg: 0.08, ifr: 0.45, spawn0: 0.5, spawnStep: 0.035, spawnMin: 0.12, pack: 0.25 };
+const stageF = () => diffT() / STAGE_T;
 // Coins move to the spendable balance at every stage end, so they can be spent in the shop that follows.
 function bank() { save.coins += S.coins - S.banked; S.banked = S.coins; }
 const dmgMul = () => (1 + 0.12 * lv('power')) * (1 + 0.08 * sh('dmg'));
@@ -355,7 +359,8 @@ function spawnPos() {
 }
 function spawn(type, x, z) {
   const d = ET[type];
-  const hp = d.hp * (1 + (diffT() / 60) * 0.3) * (type === 'boss' ? S.bossN : 1);
+  const s = stageF();
+  const hp = d.hp * (type === 'boss' ? (1 + DIFF.bossHp * s) * S.bossN : (1 + DIFF.hp * s) * DIFF.grow ** s);
   S.enemies.push({ type, x, z, hp, max: hp, flash: 0, kx: 0, kz: 0, t: rand(10), atk: rand(1.5, 3), sum: 5, orb: 0, scale: 0.1, face: 0 });
 }
 function pickType() {
@@ -380,8 +385,8 @@ function damage(e, dmg, kx = 0, kz = 0) {
   dmg *= dmgMul();
   e.hp -= dmg;
   e.flash = 0.09;
-  const boss = e.type === 'boss';
-  e.kx += kx * (boss ? 0.1 : 1); e.kz += kz * (boss ? 0.1 : 1);
+  const boss = e.type === 'boss', kb = ET[e.type].kb ?? 1;
+  e.kx += kx * kb; e.kz += kz * kb;
   pop(e.x, e.z, Math.round(dmg), dmg >= 40 ? '#ffd166' : '#fff', dmg >= 40 ? 20 : 15);
   audio.play('hit');
   if (e.hp > 0) return;
@@ -426,8 +431,8 @@ function explode(x, z, rad, dmg) {
 function hurtPlayer(dmg) {
   const p = S.p;
   if (p.ifr > 0 || S.mode !== 'play') return;
-  p.hp -= dmg;
-  p.ifr = 0.6;
+  p.hp -= Math.round(dmg * (1 + DIFF.dmg * S.stage));
+  p.ifr = DIFF.ifr;
   p.squash = 1;
   hurtA = 1;
   addTrauma(0.45);
@@ -481,11 +486,13 @@ function update(dt) {
     if ((S.clearT -= dt) <= 0 && !S.pendingLv) { openStageClear(); return; }
   } else {
     S.spawnT -= dt;
-    const mins = diffT() / 60, bossStage = isBossStage(S.stage);
+    const bossStage = isBossStage(S.stage);
     // A boss brings only a small escort: a full horde soaks up the shots and turns the fight into an endless farm.
     if (S.spawnT <= 0 && S.enemies.length < (bossStage ? 10 + 4 * Math.floor(S.stage / 5) : 220)) {
-      S.spawnT = Math.max(0.14, 0.62 - mins * 0.07);
-      for (let i = 0, n = 1 + Math.floor(mins * 0.45); i < n; i++) spawn(pickType(), ...spawnPos());
+      const s = stageF();
+      S.spawnT = Math.max(DIFF.spawnMin, DIFF.spawn0 - s * DIFF.spawnStep);
+      // The fraction is a chance of one more, so the pack grows smoothly instead of jumping at certain stages.
+      for (let i = 0, n = Math.floor(1 + s * DIFF.pack + Math.random()); i < n; i++) spawn(pickType(), ...spawnPos());
     }
     if (bossStage && !S.bossUp && S.st >= 1.5) {
       S.bossUp = true;
@@ -1129,4 +1136,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Read-only handle for automated playtests and console debugging.
-window.__game = { get S() { return S; }, get trauma() { return trauma; }, save, renderer, scene, audio };
+window.__game = { DIFF, get S() { return S; }, get trauma() { return trauma; }, save, renderer, scene, audio };
